@@ -16,6 +16,13 @@ namespace RobProductions.OpenSplinePlacer.Runtime
 			public float objectProbability = 100f;
 		}
 
+		[System.Flags]
+		public enum VisualSplineComponent
+		{
+			None = 0,
+			SplineExtrude = 1 << 0,
+		}
+
 		[System.Serializable]
 		public class SplineObjectSetSpawning
 		{
@@ -28,7 +35,22 @@ namespace RobProductions.OpenSplinePlacer.Runtime
 			public int objectsBeforeConnectorInterval = 0;
 			public bool connectorFirst = false;
 			public bool avoidEndOnConnector = true;
-		}
+
+			[Header("Visual Spline Settings")]
+			public bool generateVisualSpline = false;
+			public VisualSplineComponent visualSplineComponents = VisualSplineComponent.None;
+			public bool extrudeRebuildOnChange = false;
+			public int extrudeShapeSides = 6;
+			public bool extrudeGeometryCapped = true;
+			public float extrudeGeometryRadius = 1f;
+			public float extrudeGeometrySegmentsPerUnit = 0.1f;
+			public bool extrudeGeometryFlipNormals = false;
+			public Material visualSplineMaterial;
+			public UnityEngine.Rendering.ShadowCastingMode visualSplineShadowCastMode = UnityEngine.Rendering.ShadowCastingMode.On;
+#if UNITY_6000_0_OR_NEWER
+			public UnityEngine.Experimental.Rendering.RayTracingMode visualSplineRayTracingMode = UnityEngine.Experimental.Rendering.RayTracingMode.Static;
+#endif
+}
 
 		public SplineObjectSetSpawning spawningParams = new SplineObjectSetSpawning();
 
