@@ -156,11 +156,74 @@ namespace RobProductions.OpenSplinePlacer.Runtime
 			//Create random class
 			System.Random randomClass = new System.Random(stats.randomSeedValue);
 
+			//Create visual spline if needed
+			SplineContainer visualSplineComponent = null;
+			if(splineObjectSet.spawningParams.generateVisualSpline)
+			{
+				visualSplineComponent = CreateVisualSpline();
+			}
+
 			//Iterate through all sub splines
 			int totalObjectsCount = 0;
 			foreach(Spline thisSpline in splineContainer.Splines)
 			{
-				totalObjectsCount += GenerateSplineTargetObjects(thisSpline, randomClass);
+				totalObjectsCount += GenerateSplineTargetObjects(thisSpline, visualSplineComponent, randomClass);
+			}
+
+			//Add components to the visual spline
+			if(visualSplineComponent != null)
+			{
+				if (splineObjectSet.spawningParams.visualSplineComponents.HasFlag(OSPSplineObjectSet.VisualSplineComponent.SplineExtrude))
+				{
+					visualSplineComponent.gameObject.AddComponent(typeof(SplineExtrude));
+
+					var splineExtrude = visualSplineComponent.GetComponent<SplineExtrude>();
+
+					splineExtrude.enabled = false;
+
+					splineExtrude.RebuildOnSplineChange = splineObjectSet.spawningParams.extrudeRebuildOnChange;
+					splineExtrude.Capped = splineObjectSet.spawningParams.extrudeGeometryCapped;
+					splineExtrude.Radius = splineObjectSet.spawningParams.extrudeGeometryRadius;
+					splineExtrude.SegmentsPerUnit = splineObjectSet.spawningParams.extrudeGeometrySegmentsPerUnit;
+					splineExtrude.FlipNormals = splineObjectSet.spawningParams.extrudeGeometryFlipNormals;
+					splineExtrude.Sides = splineObjectSet.spawningParams.extrudeShapeSides;
+					
+					//A lot of jank has to happen here because Sides won't update in the component for some reason.
+					//I believe the Splines package itself has a flaw requiring us to use SerializedProperty and
+					//reach into the m_Sides nested within m_Shape (Editor only). That means this may not work if called in build,
+					//but a workaround for in-game use cases could be copying in a pre-existing Extrude component with preset settings.
+#if UNITY_EDITOR
+					UnityEditor.SerializedObject splineExtrudeEditor = new UnityEditor.SerializedObject(splineExtrude);
+					UnityEditor.SerializedProperty extrudeShapeProperty = splineExtrudeEditor.FindProperty("m_Shape");
+
+					UnityEditor.SerializedProperty extrudeSidesProperty = extrudeShapeProperty?.FindPropertyRelative("m_Sides");
+					if (extrudeSidesProperty != null)
+					{
+						extrudeSidesProperty.intValue = Mathf.Max(2, splineObjectSet.spawningParams.extrudeShapeSides);
+					}
+
+					splineExtrudeEditor.ApplyModifiedProperties();
+					//UnityEditor.EditorUtility.SetDirty(splineExtrude);
+#endif
+
+					splineExtrude.enabled = true;
+					splineExtrude.Rebuild();
+
+					var splineRenderer = visualSplineComponent.GetComponent<MeshRenderer>();
+					if(splineRenderer != null)
+					{
+						splineRenderer.material = splineObjectSet.spawningParams.visualSplineMaterial;
+						splineRenderer.shadowCastingMode = splineObjectSet.spawningParams.visualSplineShadowCastMode;
+
+#if UNITY_6000_0_OR_NEWER
+						splineRenderer.rayTracingMode = splineObjectSet.spawningParams.visualSplineRayTracingMode;
+#endif
+					}
+					else
+					{
+						Debug.Log("OSP: Visual Spline MeshRenderer was null in GenerateSplineContainerObjects()!");
+					}
+				}
 			}
 
 			//Finalize
@@ -170,7 +233,7 @@ namespace RobProductions.OpenSplinePlacer.Runtime
 			}
 		}
 
-		int GenerateSplineTargetObjects(Spline splineTarget, System.Random randomClass)
+		int GenerateSplineTargetObjects(Spline splineTarget, SplineContainer visualSpline, System.Random randomClass)
 		{
 			if(splineContainer == null)
 			{
@@ -195,6 +258,9 @@ namespace RobProductions.OpenSplinePlacer.Runtime
 
 			bool lastObjectWasConnector = false;
 			List<GameObject> lastSpawnedObjects = new List<GameObject>();
+			OSPSplineObjectSet.SplineObjectContainer lastObjectContainer = null;
+			GameObject currentSpawnedBaseObject = null;
+			GameObject lastSpawnedBaseObject = null;
 
 			float objectsLengthTraverse = 0.0f;
 			int placeObjectsBeforeConnectorCount = 0;
@@ -250,6 +316,45 @@ namespace RobProductions.OpenSplinePlacer.Runtime
 				//Then actually spawn the object at the traversal point on the spline
 				lastSpawnedObjects = OSPSplineObjectSpawner.SpawnSplineObjectOnSplinePoint(selectedContainer.splineObject, splineTarget, splineTimePoint,
 					transform, objectModificationRotation, randomClass);
+				if(lastSpawnedObjects.Count > 0)
+				{
+					currentSpawnedBaseObject = lastSpawnedObjects[0];
+				}
+				else
+				{
+					Debug.Log("OSP: No base object was created in GenerateSplineObjects()!", gameObject);
+				}
+
+				//Now that we have a container, check last to add new visual spline connections
+				if (visualSpline != null && lastObjectContainer != null && currentSpawnedBaseObject != null && lastSpawnedBaseObject != null)
+				{
+					for (int i = 0; i < selectedContainer.splineObject.spawningParams.visualSplinePositions.Length; i++)
+					{
+						var thisSplinePos = selectedContainer.splineObject.GetVisualSplinePosition(i);
+						var lastSplinePos = lastObjectContainer.splineObject.GetVisualSplinePosition(i);
+
+						if (lastSplinePos != null)
+						{
+							//Create a new spline from the two points
+							Vector3 worldNextPos = currentSpawnedBaseObject.transform.TransformPoint(thisSplinePos.previousConnectionOffset);
+							Vector3 relativeNextPos = visualSpline.transform.InverseTransformPoint(worldNextPos);
+
+							Vector3 worldLastPos = lastSpawnedBaseObject.transform.TransformPoint(lastSplinePos.nextConnectionOffset);
+							Vector3 relativeLastPos = visualSpline.transform.InverseTransformPoint(worldLastPos);
+
+							Spline newSpline = new Spline(2, false);
+							newSpline.Clear();
+							newSpline.Add(new BezierKnot(relativeLastPos));
+							newSpline.Add(new BezierKnot(relativeNextPos));
+
+							visualSpline.AddSpline(newSpline);
+						}
+					}
+				}
+
+				//Set the last container for next loop
+				lastObjectContainer = selectedContainer;
+				lastSpawnedBaseObject = currentSpawnedBaseObject;
 
 				//Increase raversal length for next container
 				objectsLengthTraverse += halfObjectLength;
@@ -278,6 +383,19 @@ namespace RobProductions.OpenSplinePlacer.Runtime
 			}
 
 			return containerSpawnCount;
+		}
+
+		SplineContainer CreateVisualSpline()
+		{
+			//Create the object
+			var visualSplineObject = OSPSplineObjectSpawner.SpawnVisualSplineObject();
+
+			//Set transform
+			visualSplineObject.transform.SetParent(transform);
+			visualSplineObject.transform.localPosition = Vector3.zero;
+			visualSplineObject.transform.localRotation = Quaternion.identity;
+
+			return visualSplineObject.GetComponent<SplineContainer>();
 		}
 	}
 }

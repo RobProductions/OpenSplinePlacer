@@ -68,6 +68,14 @@ namespace RobProductions.OpenSplinePlacer.Runtime
 		}
 
 		[System.Serializable]
+		public class SplineObjectVisualSplinePosition
+		{
+			[Header("Position Settings")]
+			public Vector3 previousConnectionOffset;
+			public Vector3 nextConnectionOffset;
+		}
+
+		[System.Serializable]
 		public class SplineObjectSpawningParams
 		{
 			[Header("Base")]
@@ -85,6 +93,9 @@ namespace RobProductions.OpenSplinePlacer.Runtime
 			[Header("Supports")]
 			public SplineObjectSupportsType supportsType = SplineObjectSupportsType.None;
 			public SplineObjectSupportReference[] supportReferences;
+
+			[Header("Visual Splines")]
+			public SplineObjectVisualSplinePosition[] visualSplinePositions;
 		}
 
 		public SplineObjectSpawningParams spawningParams = new SplineObjectSpawningParams();
@@ -225,6 +236,22 @@ namespace RobProductions.OpenSplinePlacer.Runtime
 
 			//Fallback in case we hit the end
 			return spawnReferenceList[spawnReferenceList.Length - 1];
+		}
+
+		/// <summary>
+		/// Returns a visual spline position reference by index,
+		/// and null if none are found.
+		/// </summary>
+		/// <param name="index"></param>
+		/// <returns></returns>
+		public SplineObjectVisualSplinePosition GetVisualSplinePosition(int index)
+		{
+			if(index < 0 || index >= spawningParams.visualSplinePositions.Length)
+			{
+				return null;
+			}
+
+			return spawningParams.visualSplinePositions[index];
 		}
 	}
 }

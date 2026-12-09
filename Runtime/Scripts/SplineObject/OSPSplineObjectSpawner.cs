@@ -339,6 +339,25 @@ namespace RobProductions.OpenSplinePlacer.Runtime
 			return ret;
 		}
 
+		/// <summary>
+		/// Create a new gameobject with spline container attached to be used
+		/// as a visual spline.
+		/// </summary>
+		/// <returns></returns>
+		public static GameObject SpawnVisualSplineObject()
+		{
+			GameObject ret = new GameObject("VisualSpline", typeof(SplineContainer));
+
+#if UNITY_EDITOR
+			if(!Application.isPlaying)
+			{
+				UnityEditor.Undo.RegisterCreatedObjectUndo(ret, "Created Visual Spline Object");
+			}
+#endif
+
+			return ret;
+		}
+
 		//UTILITY
 
 		/// <summary>
